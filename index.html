@@ -85,7 +85,7 @@ for (let i = 0; i < HEART_N; i++){
 function makeStar(p, small){
   return {
     x: p.x, y: p.y,
-    size: (small ? 1.1 : 1.7) + Math.random() * (small ? 0.9 : 1.5),
+    size: (small ? 0.9 : 1.7) + Math.random() * (small ? 0.6 : 1.5),
     phase: Math.random() * 6.28,
     speed: 1.2 + Math.random() * 1.6,
     alpha: 1,
@@ -109,12 +109,12 @@ function makeHeartScene(){
   };
 }
 
-// Надпись "I Love You" из случайных звёзд через маску текста
+// Надпись "I Love You" — плотные звёзды по маске, без случайных дыр
 function makeTextScene(){
   const off = document.createElement('canvas');
   const octx = off.getContext('2d');
-  const fontSize = Math.min(W * 0.16, H * 0.26);
-  const pad = fontSize * 0.4;
+  const fontSize = Math.min(W * 0.18, H * 0.30);
+  const pad = fontSize * 0.5;
   off.width = W;
   off.height = Math.ceil(fontSize + pad * 2);
 
@@ -128,7 +128,7 @@ function makeTextScene(){
 
   const data = octx.getImageData(0, 0, off.width, off.height).data;
   const candidates = [];
-  const step = 3;
+  const step = 2;
   for (let y = 0; y < off.height; y += step){
     for (let x = 0; x < off.width; x += step){
       if (data[(y * off.width + x) * 4] > 128){
@@ -136,18 +136,21 @@ function makeTextScene(){
       }
     }
   }
-  // перемешать случайно
-  for (let i = candidates.length - 1; i > 0; i--){
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = candidates[i]; candidates[i] = candidates[j]; candidates[j] = tmp;
+
+  // небольшая случайная выборка, но не «дырками»: берём с вероятностью 0.85
+  const chosen = [];
+  for (const p of candidates){
+    if (Math.random() < 0.85) chosen.push(p);
   }
-  const N = Math.min(candidates.length, 180);
-  const chosen = candidates.slice(0, N);
 
   const cy = H * 0.46;
   const top = cy - off.height / 2;
   return {
-    pts: chosen.map(p => makeStar({x: p.x, y: top + p.y}, true)),
+    pts: chosen.map(p => {
+      const st = makeStar({x: p.x + (Math.random()-0.5)*0.8, y: top + p.y + (Math.random()-0.5)*0.8}, true);
+      st.alpha = 1;
+      return st;
+    }),
     edges: []
   };
 }
@@ -204,26 +207,26 @@ function to(target, dur, keep){
 function drawStar(p, time){
   const tw = 0.6 + 0.4 * Math.sin(time * p.speed + p.phase);
   const a = (0.7 + 0.3 * tw) * (p.alpha === undefined ? 1 : p.alpha);
-  const halo = p.small ? 14 : 24;
-  const core = p.small ? 6 : 10;
-  const ray = p.small ? 3.2 : 5.5;
+  const halo = p.small ? 8 : 24;
+  const core = p.small ? 3.5 : 10;
+  const ray = p.small ? 2.2 : 5.5;
 
   let g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, halo);
-  g.addColorStop(0, 'rgba(255,230,255,' + (0.30 * a) + ')');
-  g.addColorStop(0.25, 'rgba(200,120,255,' + (0.16 * a) + ')');
+  g.addColorStop(0, 'rgba(255,230,255,' + (0.35 * a) + ')');
+  g.addColorStop(0.25, 'rgba(200,120,255,' + (0.18 * a) + ')');
   g.addColorStop(1, 'rgba(120,40,255,0)');
   ctx.fillStyle = g;
   ctx.beginPath(); ctx.arc(p.x, p.y, halo, 0, 6.28); ctx.fill();
 
   g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, core);
-  g.addColorStop(0, 'rgba(255,255,255,' + (0.8 * a) + ')');
+  g.addColorStop(0, 'rgba(255,255,255,' + (0.85 * a) + ')');
   g.addColorStop(1, 'rgba(200,120,255,0)');
   ctx.fillStyle = g;
   ctx.beginPath(); ctx.arc(p.x, p.y, core, 0, 6.28); ctx.fill();
 
   ctx.save();
   ctx.strokeStyle = 'rgba(255,240,255,' + (0.55 * a) + ')';
-  ctx.lineWidth = p.small ? 0.6 : 0.9;
+  ctx.lineWidth = p.small ? 0.5 : 0.9;
   const len = p.size * ray;
   ctx.beginPath();
   ctx.moveTo(p.x - len, p.y); ctx.lineTo(p.x + len, p.y);
