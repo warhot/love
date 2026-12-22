@@ -30,7 +30,7 @@ button.moved{top:auto;bottom:24px;transform:translate(-50%,0)}
 <script>
 const c=document.getElementById('sky'),x=c.getContext('2d');
 let W,H,dpr,bg=[],pts=[],edges=[],mode='idle',trans=null;
-let waves=[]; // расходящиеся кольца
+let waves=[];
 
 function resize(){
   dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
@@ -47,7 +47,6 @@ function resize(){
 }
 addEventListener('resize',resize);resize();
 
-// --- Созвездия ---
 const CANCER=[
   {x:-.55,y:-.20},{x:-.25,y:-.45},{x:.05,y:-.10},
   {x:.35,y:-.35},{x:.55,y:.05},{x:.05,y:.30},{x:-.35,y:.25}
@@ -96,41 +95,51 @@ function makeHeartScene(){
   };
 }
 
-// Точки для надписи "I Love You" из пиксельной маски
+// Детерминированная надпись "I Love You" без getImageData:
+// используем заранее заданные контуры символов (точки)
 function makeTextScene(text){
-  const off = document.createElement('canvas');
-  const octx = off.getContext('2d');
-  const fontSize = Math.min(W*0.14, H*0.22);
-  off.width = W; off.height = Math.max(120, Math.floor(fontSize*1.6));
-  octx.fillStyle = '#000'; octx.fillRect(0,0,off.width,off.height);
-  octx.fillStyle = '#fff';
-  octx.textAlign = 'center'; octx.textBaseline = 'middle';
-  octx.font = `bold ${fontSize}px "Courier New", monospace`;
-  octx.fillText(text, off.width/2, off.height/2);
-
-  const data = octx.getImageData(0,0,off.width,off.height).data;
-  const candidates = [];
-  const step = Math.max(2, Math.floor(fontSize/26));
-  for(let y=0;y<off.height;y+=step){
-    for(let x=0;x<off.width;x+=step){
-      if(data[(y*off.width+x)*4] > 128) candidates.push({x,y});
-    }
-  }
-  // случайная выборка нужного количества звёзд
-  for(let i=candidates.length-1;i>0;i--){
-    const j = Math.floor(Math.random()*(i+1));
-    [candidates[i],candidates[j]] = [candidates[j],candidates[i]];
-  }
-  const chosen = candidates.slice(0, HEART_N);
-  // если точек меньше — добираем повторами
-  while(chosen.length < HEART_N) chosen.push(candidates[Math.floor(Math.random()*candidates.length)] || {x:W/2,y:H/2});
-
-  const cy = H*.46;
-  const top = cy - off.height/2;
-  return {
-    pts: chosen.map(p=>makeStar({x:p.x, y:top+p.y})),
-    edges: []
+  // Простой шрифт 5x7 для символов I, L, o, v, e, Y, u, пробел
+  const F = {
+    'I': [[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[0,6]],
+    'L': [[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,6],[2,6],[3,6]],
+    'o': [[1,2],[2,1],[3,2],[3,3],[3,4],[2,5],[1,5],[0,4],[0,3]],
+    'v': [[0,1],[0,2],[0,3],[1,4],[1,5],[2,6],[3,5],[3,4],[4,3],[4,2],[4,1]],
+    'e': [[0,3],[1,3],[2,3],[3,3],[4,2],[4,1],[3,0],[2,0],[1,0],[0,1],[0,2],[0,4],[1,5],[2,6],[3,6],[4,5]],
+    'Y': [[0,0],[0,1],[0,2],[1,3],[2,4],[3,3],[4,2],[4,1],[4,0],[2,5],[2,6]],
+    'u': [[0,1],[0,2],[0,3],[0,4],[1,5],[2,6],[3,5],[4,4],[4,3],[4,2],[4,1]],
+    ' ': []
   };
+  const chars = [...text];
+  const cell = Math.min(W*0.022, H*0.05);
+  const spacing = cell*1.6;
+  const totalW = chars.length * spacing;
+  const startX = W/2 - totalW/2;
+  const startY = H*.46 - cell*3;
+
+  const allPts = [];
+  chars.forEach((ch, idx) => {
+    const glyph = F[ch] || F[' '];
+    const gx = startX + idx*spacing;
+    for(const [px,py] of glyph){
+      // несколько «звёзд» на точку для плотности
+      for(let k=0;k<1;k++){
+        allPts.push({
+          x: gx + px*cell + (Math.random()-.5)*cell*.4,
+          y: startY + py*cell + (Math.random()-.5)*cell*.4
+        });
+      }
+    }
+  });
+
+  // перемешиваем и берём HEART_N
+  for(let i=allPts.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [allPts[i],allPts[j]]=[allPts[j],allPts[i]];
+  }
+  const chosen = allPts.slice(0, HEART_N);
+  while(chosen.length < HEART_N) chosen.push({x:W/2, y:H*.46});
+
+  return { pts: chosen.map(p=>makeStar(p)), edges: [] };
 }
 
 function mergeScenes(a,b){
@@ -159,18 +168,16 @@ function lerpScene(a,b,k){
 }
 
 function ease(t){return t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2}
+
 function to(target, dur, keepEdgesUntil=.75){
   trans = {from:{pts:pts.map(p=>({...p})), edges}, target, dur, start:performance.now(), keepEdgesUntil};
-  // волна от центра
-  waves.push({x:W/2, y:H*.46, r:0, max:Math.max(W,H)*.6, life:0, dur:900, color:'180,120,255'});
+  waves.push({x:W/2, y:H*.46, r:0, max:Math.max(W,H)*.6, start:performance.now(), dur:900, color:'180,120,255'});
 }
 
-// --- Отрисовка звезды ---
 function drawStar(p, time){
   const tw = 0.6 + 0.4*Math.sin(time*p.speed + p.phase);
   const a = 0.7 + 0.3*tw;
 
-  // внешний большой ореол
   let g = x.createRadialGradient(p.x,p.y,0,p.x,p.y,24);
   g.addColorStop(0,`rgba(255,230,255,${0.35*a})`);
   g.addColorStop(.25,`rgba(200,120,255,${0.20*a})`);
@@ -178,14 +185,12 @@ function drawStar(p, time){
   x.fillStyle = g;
   x.beginPath(); x.arc(p.x,p.y,24,0,6.28); x.fill();
 
-  // внутренний ореол
   g = x.createRadialGradient(p.x,p.y,0,p.x,p.y,10);
   g.addColorStop(0,`rgba(255,255,255,${0.75*a})`);
   g.addColorStop(1,'rgba(200,120,255,0)');
   x.fillStyle = g;
   x.beginPath(); x.arc(p.x,p.y,10,0,6.28); x.fill();
 
-  // лучи
   x.save();
   x.strokeStyle = `rgba(255,240,255,${0.6*a})`;
   x.lineWidth = 0.9;
@@ -193,21 +198,22 @@ function drawStar(p, time){
   x.beginPath();
   x.moveTo(p.x-len,p.y); x.lineTo(p.x+len,p.y);
   x.moveTo(p.x,p.y-len); x.lineTo(p.x,p.y+len);
-  // диагональные лучи короче
   const d = len*0.5;
   x.moveTo(p.x-d,p.y-d); x.lineTo(p.x+d,p.y+d);
   x.moveTo(p.x-d,p.y+d); x.lineTo(p.x+d,p.y-d);
   x.stroke();
   x.restore();
 
-  // ядро
   x.fillStyle = `rgba(255,255,255,${a})`;
   x.beginPath(); x.arc(p.x,p.y,p.size,0,6.28); x.fill();
 }
 
 const btn=document.getElementById('go');
-btn.onclick=()=>{
-  if(mode!=='idle' && mode!=='heart' && mode!=='final') return;
+let running=false;
+
+btn.addEventListener('click', ()=>{
+  if(running) return;
+  running=true;
   btn.disabled=true;
   btn.classList.add('moved');
 
@@ -227,14 +233,14 @@ btn.onclick=()=>{
   setTimeout(()=>{
     pts = TEXT.pts.map(p=>({...p})); edges=[];
     btn.disabled=false; btn.textContent='Ещё раз';
+    running=false;
   }, 8300);
-};
+});
 
 function frame(now){
   const t = now/1000;
   x.clearRect(0,0,W,H);
 
-  // фоновая пульсация (мягкое дыхание фона)
   const breath = 0.5 + 0.5*Math.sin(t*0.8);
   const vg = x.createRadialGradient(W/2, H*.46, 0, W/2, H*.46, Math.max(W,H)*.75);
   vg.addColorStop(0, `rgba(70,30,130,${0.10 + 0.08*breath})`);
@@ -243,7 +249,6 @@ function frame(now){
   x.fillStyle = vg;
   x.fillRect(0,0,W,H);
 
-  // фоновые звёзды с пульсацией
   for(const s of bg){
     const tw = 0.6 + 0.4*Math.sin(t*s.s + s.p);
     const a = 0.18 + s.amp*tw;
@@ -256,13 +261,7 @@ function frame(now){
     }
   }
 
-  // волны
-  for(const w of waves){
-    const k = Math.min(1, (now - (w.start||performance.now())) / 1);
-  }
-  // (упрощённо: волны живут по своему таймеру)
   waves = waves.filter(w=>{
-    if(w.start===undefined) w.start = now;
     const life = now - w.start;
     if(life > w.dur) return false;
     const k = life / w.dur;
@@ -277,7 +276,6 @@ function frame(now){
     return true;
   });
 
-  // переход
   if(trans){
     const k = Math.min(1, (now - trans.start)/trans.dur);
     const r = lerpScene(trans.from, trans.target, ease(k));
@@ -286,7 +284,6 @@ function frame(now){
     if(k>=1) trans = null;
   }
 
-  // линии созвездий
   if(edges.length){
     x.save();
     x.strokeStyle='rgba(180,140,255,.35)';
@@ -301,7 +298,6 @@ function frame(now){
     x.restore();
   }
 
-  // контур сердца
   if(mode==='heart' && pts.length){
     x.save();
     x.strokeStyle='rgba(255,120,200,.4)';
@@ -315,10 +311,8 @@ function frame(now){
     x.restore();
   }
 
-  // звёзды
   for(const p of pts) drawStar(p, t);
 
-  // в финале — пульсирующее свечение надписи
   if(mode==='final' && pts.length){
     const pulse = 0.5 + 0.5*Math.sin(t*2.2);
     x.save();
