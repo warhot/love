@@ -33,7 +33,6 @@ console.log('init');
 const canvas = document.getElementById('sky');
 const ctx = canvas.getContext('2d');
 const btn = document.getElementById('go');
-console.log('canvas:', canvas, 'ctx:', ctx, 'btn:', btn);
 
 let W = innerWidth, H = innerHeight;
 let bg = [], pts = [], edges = [], mode = 'idle', trans = null;
@@ -59,7 +58,6 @@ function resize(){
     });
   }
   if (mode === 'idle'){ pts = []; edges = []; }
-  console.log('resize', W, H, 'bg:', bg.length);
 }
 addEventListener('resize', resize);
 resize();
@@ -114,7 +112,6 @@ function makeHeartScene(){
   };
 }
 
-// Надпись "I Love You" из звёзд — фиксированные точки-глифы
 function makeTextScene(){
   const F = {
     'I': [[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[0,6]],
@@ -145,7 +142,6 @@ function makeTextScene(){
       });
     }
   }
-  // перемешать
   for (let i = all.length - 1; i > 0; i--){
     const j = Math.floor(Math.random() * (i + 1));
     const tmp = all[i]; all[i] = all[j]; all[j] = tmp;
@@ -237,7 +233,6 @@ function drawStar(p, time){
 }
 
 btn.addEventListener('click', function(){
-  console.log('click');
   if (running) return;
   running = true;
   btn.disabled = true;
@@ -245,24 +240,22 @@ btn.addEventListener('click', function(){
 
   try {
     const sc = Math.min(W * 0.3, H * 0.3);
-    const A = scene(CANCER, CE, -sc * 0.9, -sc * 0.15, 1);
-    const B = scene(PISCES, PE,  sc * 0.9,  sc * 0.15, 1);
-    const AB = mergeScenes(A, B);
-    const H = makeHeartScene();
-    const TEXT = makeTextScene();
+    const SC_CANCER = scene(CANCER, CE, -sc * 0.9, -sc * 0.15, 1);
+    const SC_PISCES = scene(PISCES, PE,  sc * 0.9,  sc * 0.15, 1);
+    const SC_MERGE  = mergeScenes(SC_CANCER, SC_PISCES);
+    const SC_HEART  = makeHeartScene();
+    const SC_TEXT   = makeTextScene();
 
-    pts = A.pts.map(p => ({...p}));
-    edges = A.edges;
+    pts = SC_CANCER.pts.map(p => ({...p}));
+    edges = SC_CANCER.edges;
     mode = 'cancer';
-    console.log('start, pts:', pts.length);
 
-    setTimeout(function(){ console.log('-> pisces'); mode = 'pisces'; to(B, 1500); }, 1500);
-    setTimeout(function(){ console.log('-> merge');  mode = 'merge';  to(AB, 1400, 0.999); }, 3000);
-    setTimeout(function(){ console.log('-> heart');  mode = 'heart';  to(H, 1800, 0.4); }, 4400);
-    setTimeout(function(){ console.log('-> final');  mode = 'final';  to(TEXT, 1800, 0.99); }, 6500);
+    setTimeout(function(){ mode = 'pisces'; to(SC_PISCES, 1500); }, 1500);
+    setTimeout(function(){ mode = 'merge';  to(SC_MERGE, 1400, 0.999); }, 3000);
+    setTimeout(function(){ mode = 'heart';  to(SC_HEART, 1800, 0.4); }, 4400);
+    setTimeout(function(){ mode = 'final';  to(SC_TEXT, 1800, 0.99); }, 6500);
     setTimeout(function(){
-      console.log('done');
-      pts = TEXT.pts.map(p => ({...p}));
+      pts = SC_TEXT.pts.map(p => ({...p}));
       edges = [];
       btn.disabled = false;
       btn.textContent = 'Ещё раз';
