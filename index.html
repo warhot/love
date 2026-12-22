@@ -28,77 +28,94 @@ button.moved{top:auto;bottom:24px;transform:translate(-50%,0)}
 <canvas id="sky"></canvas>
 <button id="go">Создать созвездие</button>
 <script>
-const c=document.getElementById('sky'),x=c.getContext('2d');
-let W,H,dpr,bg=[],pts=[],edges=[],mode='idle',trans=null;
-let waves=[];
+console.log('init');
+
+const canvas = document.getElementById('sky');
+const ctx = canvas.getContext('2d');
+const btn = document.getElementById('go');
+console.log('canvas:', canvas, 'ctx:', ctx, 'btn:', btn);
+
+let W = innerWidth, H = innerHeight;
+let bg = [], pts = [], edges = [], mode = 'idle', trans = null;
+let waves = [];
+let running = false;
 
 function resize(){
-  dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
-  c.width=W*dpr;c.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);
-  bg=Array.from({length:Math.floor(W*H/1800)},()=>({
-    x:Math.random()*W,y:Math.random()*H,
-    r:Math.random()*1.4+.2,
-    p:Math.random()*6.28,
-    s:Math.random()*1.8+.3,
-    amp:.35+Math.random()*.55,
-    hue: Math.random()<.2 ? 280 : (Math.random()<.15 ? 200 : 0)
-  }));
-  if(mode==='idle'){pts=[];edges=[]}
+  W = innerWidth;
+  H = innerHeight;
+  canvas.width = W;
+  canvas.height = H;
+  bg = [];
+  const count = Math.floor(W * H / 1800);
+  for (let i = 0; i < count; i++){
+    bg.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: Math.random() * 1.4 + 0.2,
+      p: Math.random() * 6.28,
+      s: Math.random() * 1.8 + 0.3,
+      amp: 0.35 + Math.random() * 0.55,
+      hue: Math.random() < 0.2 ? 280 : (Math.random() < 0.15 ? 200 : 0)
+    });
+  }
+  if (mode === 'idle'){ pts = []; edges = []; }
+  console.log('resize', W, H, 'bg:', bg.length);
 }
-addEventListener('resize',resize);resize();
+addEventListener('resize', resize);
+resize();
 
-const CANCER=[
-  {x:-.55,y:-.20},{x:-.25,y:-.45},{x:.05,y:-.10},
-  {x:.35,y:-.35},{x:.55,y:.05},{x:.05,y:.30},{x:-.35,y:.25}
+// --- Созвездия ---
+const CANCER = [
+  {x:-0.55,y:-0.20},{x:-0.25,y:-0.45},{x:0.05,y:-0.10},
+  {x:0.35,y:-0.35},{x:0.55,y:0.05},{x:0.05,y:0.30},{x:-0.35,y:0.25}
 ];
-const CE=[[0,1],[1,2],[2,3],[3,4],[2,5],[5,6],[6,0]];
+const CE = [[0,1],[1,2],[2,3],[3,4],[2,5],[5,6],[6,0]];
 
-const PISCES=[
-  {x:-.70,y:.20},{x:-.45,y:-.05},{x:-.15,y:.10},{x:.10,y:-.15},
-  {x:.35,y:.05},{x:.60,y:-.20},{x:.75,y:.15},
-  {x:.20,y:.35},{x:-.20,y:.40}
+const PISCES = [
+  {x:-0.70,y:0.20},{x:-0.45,y:-0.05},{x:-0.15,y:0.10},{x:0.10,y:-0.15},
+  {x:0.35,y:0.05},{x:0.60,y:-0.20},{x:0.75,y:0.15},
+  {x:0.20,y:0.35},{x:-0.20,y:0.40}
 ];
-const PE=[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,4],[2,7],[7,8],[8,0]];
+const PE = [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,4],[2,7],[7,8],[8,0]];
 
 const HEART_N = CANCER.length + PISCES.length; // 16
-const HEART = Array.from({length:HEART_N},(_,i)=>{
+const HEART = [];
+for (let i = 0; i < HEART_N; i++){
   const t = i / HEART_N * Math.PI * 2;
-  return {
-    x: 16*Math.pow(Math.sin(t),3)/16,
-    y: -(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))/16
-  };
-});
+  HEART.push({
+    x: 16 * Math.pow(Math.sin(t), 3) / 16,
+    y: -(13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t)) / 16
+  });
+}
 
 function makeStar(p){
   return {
-    x:p.x, y:p.y,
-    size: 1.7 + Math.random()*1.5,
-    phase: Math.random()*6.28,
-    speed: 1.2 + Math.random()*1.6,
-    hue: Math.random()<.25 ? 280 : 0
+    x: p.x, y: p.y,
+    size: 1.7 + Math.random() * 1.5,
+    phase: Math.random() * 6.28,
+    speed: 1.2 + Math.random() * 1.6,
+    hue: Math.random() < 0.25 ? 280 : 0
   };
 }
 
-function scene(arr, edges, ox, oy, sc){
-  const cx=W/2, cy=H*.46, s=Math.min(W*.3,H*.3)*sc;
+function scene(arr, e, ox, oy, sc){
+  const cx = W / 2, cy = H * 0.46, s = Math.min(W * 0.3, H * 0.3) * sc;
   return {
-    pts: arr.map(p=>makeStar({x:cx+p.x*s+ox, y:cy+p.y*s+oy})),
-    edges
+    pts: arr.map(p => makeStar({x: cx + p.x * s + ox, y: cy + p.y * s + oy})),
+    edges: e
   };
 }
 
 function makeHeartScene(){
-  const cx=W/2, cy=H*.46, s=Math.min(W*.3,H*.3)*1.05;
+  const cx = W / 2, cy = H * 0.46, s = Math.min(W * 0.3, H * 0.3) * 1.05;
   return {
-    pts: HEART.map(p=>makeStar({x:cx+p.x*s, y:cy+p.y*s})),
+    pts: HEART.map(p => makeStar({x: cx + p.x * s, y: cy + p.y * s})),
     edges: []
   };
 }
 
-// Детерминированная надпись "I Love You" без getImageData:
-// используем заранее заданные контуры символов (точки)
-function makeTextScene(text){
-  // Простой шрифт 5x7 для символов I, L, o, v, e, Y, u, пробел
+// Надпись "I Love You" из звёзд — фиксированные точки-глифы
+function makeTextScene(){
   const F = {
     'I': [[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[0,6]],
     'L': [[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,6],[2,6],[3,6]],
@@ -109,217 +126,242 @@ function makeTextScene(text){
     'u': [[0,1],[0,2],[0,3],[0,4],[1,5],[2,6],[3,5],[4,4],[4,3],[4,2],[4,1]],
     ' ': []
   };
-  const chars = [...text];
-  const cell = Math.min(W*0.022, H*0.05);
-  const spacing = cell*1.6;
-  const totalW = chars.length * spacing;
-  const startX = W/2 - totalW/2;
-  const startY = H*.46 - cell*3;
+  const text = 'I Love You';
+  const cell = Math.min(W * 0.022, H * 0.05);
+  const spacing = cell * 1.6;
+  const totalW = text.length * spacing;
+  const startX = W / 2 - totalW / 2;
+  const startY = H * 0.46 - cell * 3;
 
-  const allPts = [];
-  chars.forEach((ch, idx) => {
+  const all = [];
+  for (let i = 0; i < text.length; i++){
+    const ch = text[i];
     const glyph = F[ch] || F[' '];
-    const gx = startX + idx*spacing;
-    for(const [px,py] of glyph){
-      // несколько «звёзд» на точку для плотности
-      for(let k=0;k<1;k++){
-        allPts.push({
-          x: gx + px*cell + (Math.random()-.5)*cell*.4,
-          y: startY + py*cell + (Math.random()-.5)*cell*.4
-        });
-      }
+    const gx = startX + i * spacing;
+    for (const [px, py] of glyph){
+      all.push({
+        x: gx + px * cell + (Math.random() - 0.5) * cell * 0.4,
+        y: startY + py * cell + (Math.random() - 0.5) * cell * 0.4
+      });
     }
-  });
-
-  // перемешиваем и берём HEART_N
-  for(let i=allPts.length-1;i>0;i--){
-    const j=Math.floor(Math.random()*(i+1));
-    [allPts[i],allPts[j]]=[allPts[j],allPts[i]];
   }
-  const chosen = allPts.slice(0, HEART_N);
-  while(chosen.length < HEART_N) chosen.push({x:W/2, y:H*.46});
-
-  return { pts: chosen.map(p=>makeStar(p)), edges: [] };
+  // перемешать
+  for (let i = all.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = all[i]; all[i] = all[j]; all[j] = tmp;
+  }
+  const chosen = all.slice(0, HEART_N);
+  while (chosen.length < HEART_N) chosen.push({x: W/2, y: H*0.46});
+  return { pts: chosen.map(p => makeStar(p)), edges: [] };
 }
 
-function mergeScenes(a,b){
-  const pts = [...a.pts.map(p=>({...p})), ...b.pts.map(p=>({...p}))];
-  const offset = a.pts.length;
-  const edges = [...a.edges, ...b.edges.map(([i,j])=>[i+offset, j+offset])];
-  return {pts, edges};
+function mergeScenes(a, b){
+  const pts2 = [];
+  for (const p of a.pts) pts2.push({...p});
+  for (const p of b.pts) pts2.push({...p});
+  const off = a.pts.length;
+  const e2 = [];
+  for (const e of a.edges) e2.push(e);
+  for (const e of b.edges) e2.push([e[0] + off, e[1] + off]);
+  return {pts: pts2, edges: e2};
 }
 
-function lerpScene(a,b,k){
+function lerpScene(a, b, k){
   const n = Math.max(a.pts.length, b.pts.length);
-  const pts = [];
-  for(let i=0;i<n;i++){
+  const out = [];
+  for (let i = 0; i < n; i++){
     const pa = a.pts[i % a.pts.length];
     const pb = b.pts[i % b.pts.length];
-    pts.push({
-      x: pa.x + (pb.x-pa.x)*k,
-      y: pa.y + (pb.y-pa.y)*k,
-      size: pa.size + (pb.size-pa.size)*k,
-      phase: pa.phase + (pb.phase-pa.phase)*k,
-      speed: pa.speed + (pb.speed-pa.speed)*k,
+    out.push({
+      x: pa.x + (pb.x - pa.x) * k,
+      y: pa.y + (pb.y - pa.y) * k,
+      size: pa.size + (pb.size - pa.size) * k,
+      phase: pa.phase + (pb.phase - pa.phase) * k,
+      speed: pa.speed + (pb.speed - pa.speed) * k,
       hue: pb.hue
     });
   }
-  return {pts, edges: k<.75 ? a.edges : b.edges};
+  return {pts: out, edges: k < 0.75 ? a.edges : b.edges};
 }
 
-function ease(t){return t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2}
+function ease(t){ return t < 0.5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2) / 2; }
 
-function to(target, dur, keepEdgesUntil=.75){
-  trans = {from:{pts:pts.map(p=>({...p})), edges}, target, dur, start:performance.now(), keepEdgesUntil};
-  waves.push({x:W/2, y:H*.46, r:0, max:Math.max(W,H)*.6, start:performance.now(), dur:900, color:'180,120,255'});
+function to(target, dur, keep){
+  trans = {
+    from: { pts: pts.map(p => ({...p})), edges: edges },
+    target: target,
+    dur: dur,
+    start: performance.now(),
+    keep: keep === undefined ? 0.75 : keep
+  };
+  waves.push({
+    x: W / 2, y: H * 0.46,
+    max: Math.max(W, H) * 0.6,
+    start: performance.now(), dur: 900,
+    color: '180,120,255'
+  });
 }
 
 function drawStar(p, time){
-  const tw = 0.6 + 0.4*Math.sin(time*p.speed + p.phase);
-  const a = 0.7 + 0.3*tw;
+  const tw = 0.6 + 0.4 * Math.sin(time * p.speed + p.phase);
+  const a = 0.7 + 0.3 * tw;
 
-  let g = x.createRadialGradient(p.x,p.y,0,p.x,p.y,24);
-  g.addColorStop(0,`rgba(255,230,255,${0.35*a})`);
-  g.addColorStop(.25,`rgba(200,120,255,${0.20*a})`);
-  g.addColorStop(1,'rgba(120,40,255,0)');
-  x.fillStyle = g;
-  x.beginPath(); x.arc(p.x,p.y,24,0,6.28); x.fill();
+  let g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 24);
+  g.addColorStop(0, 'rgba(255,230,255,' + (0.35 * a) + ')');
+  g.addColorStop(0.25, 'rgba(200,120,255,' + (0.20 * a) + ')');
+  g.addColorStop(1, 'rgba(120,40,255,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(p.x, p.y, 24, 0, 6.28); ctx.fill();
 
-  g = x.createRadialGradient(p.x,p.y,0,p.x,p.y,10);
-  g.addColorStop(0,`rgba(255,255,255,${0.75*a})`);
-  g.addColorStop(1,'rgba(200,120,255,0)');
-  x.fillStyle = g;
-  x.beginPath(); x.arc(p.x,p.y,10,0,6.28); x.fill();
+  g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 10);
+  g.addColorStop(0, 'rgba(255,255,255,' + (0.75 * a) + ')');
+  g.addColorStop(1, 'rgba(200,120,255,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(p.x, p.y, 10, 0, 6.28); ctx.fill();
 
-  x.save();
-  x.strokeStyle = `rgba(255,240,255,${0.6*a})`;
-  x.lineWidth = 0.9;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,240,255,' + (0.6 * a) + ')';
+  ctx.lineWidth = 0.9;
   const len = p.size * 5.5;
-  x.beginPath();
-  x.moveTo(p.x-len,p.y); x.lineTo(p.x+len,p.y);
-  x.moveTo(p.x,p.y-len); x.lineTo(p.x,p.y+len);
-  const d = len*0.5;
-  x.moveTo(p.x-d,p.y-d); x.lineTo(p.x+d,p.y+d);
-  x.moveTo(p.x-d,p.y+d); x.lineTo(p.x+d,p.y-d);
-  x.stroke();
-  x.restore();
+  ctx.beginPath();
+  ctx.moveTo(p.x - len, p.y); ctx.lineTo(p.x + len, p.y);
+  ctx.moveTo(p.x, p.y - len); ctx.lineTo(p.x, p.y + len);
+  const d = len * 0.5;
+  ctx.moveTo(p.x - d, p.y - d); ctx.lineTo(p.x + d, p.y + d);
+  ctx.moveTo(p.x - d, p.y + d); ctx.lineTo(p.x + d, p.y - d);
+  ctx.stroke();
+  ctx.restore();
 
-  x.fillStyle = `rgba(255,255,255,${a})`;
-  x.beginPath(); x.arc(p.x,p.y,p.size,0,6.28); x.fill();
+  ctx.fillStyle = 'rgba(255,255,255,' + a + ')';
+  ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 6.28); ctx.fill();
 }
 
-const btn=document.getElementById('go');
-let running=false;
-
-btn.addEventListener('click', ()=>{
-  if(running) return;
-  running=true;
-  btn.disabled=true;
+btn.addEventListener('click', function(){
+  console.log('click');
+  if (running) return;
+  running = true;
+  btn.disabled = true;
   btn.classList.add('moved');
 
-  const sc = Math.min(W*.3,H*.3);
-  const A = scene(CANCER, CE, -sc*.9, -sc*.15, 1);
-  const B = scene(PISCES, PE,  sc*.9,  sc*.15, 1);
-  const AB = mergeScenes(A, B);
-  const H = makeHeartScene();
-  const TEXT = makeTextScene('I Love You');
+  try {
+    const sc = Math.min(W * 0.3, H * 0.3);
+    const A = scene(CANCER, CE, -sc * 0.9, -sc * 0.15, 1);
+    const B = scene(PISCES, PE,  sc * 0.9,  sc * 0.15, 1);
+    const AB = mergeScenes(A, B);
+    const H = makeHeartScene();
+    const TEXT = makeTextScene();
 
-  pts = A.pts.map(p=>({...p})); edges = A.edges; mode='cancer';
+    pts = A.pts.map(p => ({...p}));
+    edges = A.edges;
+    mode = 'cancer';
+    console.log('start, pts:', pts.length);
 
-  setTimeout(()=>{ mode='pisces'; to(B, 1500); }, 1500);
-  setTimeout(()=>{ mode='merge';  to(AB, 1400, .999); }, 3000);
-  setTimeout(()=>{ mode='heart';  to(H, 1800, .4); }, 4400);
-  setTimeout(()=>{ mode='final';  to(TEXT, 1800, .99); }, 6500);
-  setTimeout(()=>{
-    pts = TEXT.pts.map(p=>({...p})); edges=[];
-    btn.disabled=false; btn.textContent='Ещё раз';
-    running=false;
-  }, 8300);
+    setTimeout(function(){ console.log('-> pisces'); mode = 'pisces'; to(B, 1500); }, 1500);
+    setTimeout(function(){ console.log('-> merge');  mode = 'merge';  to(AB, 1400, 0.999); }, 3000);
+    setTimeout(function(){ console.log('-> heart');  mode = 'heart';  to(H, 1800, 0.4); }, 4400);
+    setTimeout(function(){ console.log('-> final');  mode = 'final';  to(TEXT, 1800, 0.99); }, 6500);
+    setTimeout(function(){
+      console.log('done');
+      pts = TEXT.pts.map(p => ({...p}));
+      edges = [];
+      btn.disabled = false;
+      btn.textContent = 'Ещё раз';
+      running = false;
+    }, 8300);
+  } catch(err){
+    console.error('click error:', err);
+    running = false;
+    btn.disabled = false;
+  }
 });
 
 function frame(now){
-  const t = now/1000;
-  x.clearRect(0,0,W,H);
+  const t = now / 1000;
+  ctx.clearRect(0, 0, W, H);
 
-  const breath = 0.5 + 0.5*Math.sin(t*0.8);
-  const vg = x.createRadialGradient(W/2, H*.46, 0, W/2, H*.46, Math.max(W,H)*.75);
-  vg.addColorStop(0, `rgba(70,30,130,${0.10 + 0.08*breath})`);
-  vg.addColorStop(.5, 'rgba(20,8,40,0.08)');
+  const breath = 0.5 + 0.5 * Math.sin(t * 0.8);
+  const vg = ctx.createRadialGradient(W/2, H*0.46, 0, W/2, H*0.46, Math.max(W,H)*0.75);
+  vg.addColorStop(0, 'rgba(70,30,130,' + (0.10 + 0.08 * breath) + ')');
+  vg.addColorStop(0.5, 'rgba(20,8,40,0.08)');
   vg.addColorStop(1, 'rgba(0,0,0,0)');
-  x.fillStyle = vg;
-  x.fillRect(0,0,W,H);
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
 
-  for(const s of bg){
-    const tw = 0.6 + 0.4*Math.sin(t*s.s + s.p);
-    const a = 0.18 + s.amp*tw;
-    const col = s.hue===280 ? '220,160,255' : s.hue===200 ? '160,210,255' : '255,255,255';
-    x.fillStyle = `rgba(${col},${a})`;
-    x.beginPath(); x.arc(s.x,s.y,s.r,0,6.28); x.fill();
-    if(s.r > 1.0){
-      x.fillStyle = `rgba(${col},${a*0.18})`;
-      x.beginPath(); x.arc(s.x,s.y,s.r*5,0,6.28); x.fill();
+  for (const s of bg){
+    const tw = 0.6 + 0.4 * Math.sin(t * s.s + s.p);
+    const a = 0.18 + s.amp * tw;
+    const col = s.hue === 280 ? '220,160,255' : (s.hue === 200 ? '160,210,255' : '255,255,255');
+    ctx.fillStyle = 'rgba(' + col + ',' + a + ')';
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.28); ctx.fill();
+    if (s.r > 1.0){
+      ctx.fillStyle = 'rgba(' + col + ',' + (a * 0.18) + ')';
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 5, 0, 6.28); ctx.fill();
     }
   }
 
-  waves = waves.filter(w=>{
+  waves = waves.filter(function(w){
     const life = now - w.start;
-    if(life > w.dur) return false;
+    if (life > w.dur) return false;
     const k = life / w.dur;
     const r = w.max * ease(k);
-    x.save();
-    x.strokeStyle = `rgba(${w.color},${(1-k)*0.45})`;
-    x.lineWidth = 2;
-    x.shadowColor = `rgba(${w.color},${(1-k)*0.9})`;
-    x.shadowBlur = 20;
-    x.beginPath(); x.arc(w.x,w.y,r,0,6.28); x.stroke();
-    x.restore();
+    ctx.save();
+    ctx.strokeStyle = 'rgba(' + w.color + ',' + ((1 - k) * 0.45) + ')';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = 'rgba(' + w.color + ',' + ((1 - k) * 0.9) + ')';
+    ctx.shadowBlur = 20;
+    ctx.beginPath(); ctx.arc(w.x, w.y, r, 0, 6.28); ctx.stroke();
+    ctx.restore();
     return true;
   });
 
-  if(trans){
-    const k = Math.min(1, (now - trans.start)/trans.dur);
+  if (trans){
+    const k = Math.min(1, (now - trans.start) / trans.dur);
     const r = lerpScene(trans.from, trans.target, ease(k));
     pts = r.pts;
-    edges = k < trans.keepEdgesUntil ? trans.from.edges : trans.target.edges;
-    if(k>=1) trans = null;
+    edges = k < trans.keep ? trans.from.edges : trans.target.edges;
+    if (k >= 1) trans = null;
   }
 
-  if(edges.length){
-    x.save();
-    x.strokeStyle='rgba(180,140,255,.35)';
-    x.shadowColor='#8a4dff'; x.shadowBlur=12;
-    x.beginPath();
-    for(const [a,b] of edges){
-      if(!pts[a]||!pts[b]) continue;
-      x.moveTo(pts[a].x, pts[a].y);
-      x.lineTo(pts[b].x, pts[b].y);
+  if (edges.length){
+    ctx.save();
+    ctx.strokeStyle = 'rgba(180,140,255,0.35)';
+    ctx.shadowColor = '#8a4dff';
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    for (const e of edges){
+      const a = pts[e[0]], b = pts[e[1]];
+      if (!a || !b) continue;
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
     }
-    x.stroke();
-    x.restore();
+    ctx.stroke();
+    ctx.restore();
   }
 
-  if(mode==='heart' && pts.length){
-    x.save();
-    x.strokeStyle='rgba(255,120,200,.4)';
-    x.shadowColor='#ff4fa3'; x.shadowBlur=14;
-    x.beginPath();
-    for(let i=0;i<pts.length;i++){
-      const a=pts[i], b=pts[(i+1)%pts.length];
-      x.moveTo(a.x,a.y); x.lineTo(b.x,b.y);
+  if (mode === 'heart' && pts.length){
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,120,200,0.4)';
+    ctx.shadowColor = '#ff4fa3';
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++){
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
     }
-    x.stroke();
-    x.restore();
+    ctx.stroke();
+    ctx.restore();
   }
 
-  for(const p of pts) drawStar(p, t);
+  for (const p of pts) drawStar(p, t);
 
-  if(mode==='final' && pts.length){
-    const pulse = 0.5 + 0.5*Math.sin(t*2.2);
-    x.save();
-    x.globalCompositeOperation = 'lighter';
-    x.fillStyle = `rgba(180,90,255,${0.05 + 0.06*pulse})`;
-    x.fillRect(0,0,W,H);
-    x.restore();
+  if (mode === 'final' && pts.length){
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2.2);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(180,90,255,' + (0.05 + 0.06 * pulse) + ')';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
   }
 
   requestAnimationFrame(frame);
