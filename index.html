@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Рак + Рыбы = Сердце</title>
+<title>Рыбы + Рак = Сердце</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#05030a}
 canvas{display:block;width:100%;height:100%}
@@ -26,7 +26,7 @@ button.moved{top:auto;bottom:24px;transform:translate(-50%,0)}
 </head>
 <body>
 <canvas id="sky"></canvas>
-<button id="go">Создать созвездие</button>
+<button id="go">НАЖМИ МЕНЯ</button>
 <script>
 const canvas = document.getElementById('sky');
 const ctx = canvas.getContext('2d');
@@ -36,56 +36,203 @@ let W = innerWidth, H = innerHeight;
 let bg = [], pts = [], edges = [], mode = 'idle', trans = null;
 let waves = [];
 let running = false;
+let meteors = [];
+let milkyWay = null;
+
+function makeStarSprite(size, halo, rays){
+  const S = Math.ceil(halo * 2 + 4);
+  const c = document.createElement('canvas');
+  c.width = S; c.height = S;
+  const x = c.getContext('2d');
+  const cx = S/2, cy = S/2;
+
+  const g = x.createRadialGradient(cx, cy, 0, cx, cy, halo);
+  g.addColorStop(0, 'rgba(255,235,255,0.95)');
+  g.addColorStop(0.3, 'rgba(210,140,255,0.55)');
+  g.addColorStop(1, 'rgba(120,40,255,0)');
+  x.fillStyle = g;
+  x.beginPath(); x.arc(cx, cy, halo, 0, 6.28); x.fill();
+
+  x.strokeStyle = 'rgba(255,245,255,0.85)';
+  x.lineWidth = rays ? 0.8 : 0.5;
+  const len = size * (rays ? 4.5 : 2.2);
+  x.beginPath();
+  x.moveTo(cx - len, cy); x.lineTo(cx + len, cy);
+  x.moveTo(cx, cy - len); x.lineTo(cx, cy + len);
+  x.stroke();
+
+  x.fillStyle = '#fff';
+  x.beginPath(); x.arc(cx, cy, size, 0, 6.28); x.fill();
+
+  return c;
+}
+const SPRITE_BIG = makeStarSprite(2.2, 22, true);
+const SPRITE_SMALL = makeStarSprite(1.3, 8, false);
+
+// --- Млечный Путь: полностью градиентный, без чётких границ ---
+function buildMilkyWay(){
+  const off = document.createElement('canvas');
+  off.width = W; off.height = H;
+  const g = off.getContext('2d');
+
+  // диагональ полосы (низ-лево → верх-право)
+  const x1 = -W * 0.2, y1 = H * 1.15;
+  const x2 = W * 1.2,  y2 = -H * 0.15;
+  const dx = x2 - x1, dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  const ux = dx / len, uy = dy / len;
+  const nx = -uy, ny = ux; // нормаль
+
+  // 1) мягкое общее свечение: набор крупных радиальных градиентов вдоль полосы
+  const blobs = 90;
+  for (let i = 0; i < blobs; i++){
+    const t = Math.random();
+    const cx = x1 + dx * t + nx * (Math.random() - 0.5) * 260;
+    const cy = y1 + dy * t + ny * (Math.random() - 0.5) * 160;
+    const r = 180 + Math.random() * 320;
+    const a = 0.045 + Math.random() * 0.05;
+    const grad = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+    grad.addColorStop(0, 'rgba(170,140,255,' + a + ')');
+    grad.addColorStop(0.35, 'rgba(130,100,220,' + (a * 0.6) + ')');
+    grad.addColorStop(1, 'rgba(80,60,160,0)');
+    g.fillStyle = grad;
+    g.fillRect(cx - r, cy - r, r * 2, r * 2);
+  }
+
+  // 2) тёмные пылевые прожилки (тоже градиентные)
+  for (let i = 0; i < 45; i++){
+    const t = Math.random();
+    const cx = x1 + dx * t + nx * (Math.random() - 0.5) * 180;
+    const cy = y1 + dy * t + ny * (Math.random() - 0.5) * 100;
+    const r = 90 + Math.random() * 180;
+    const a = 0.06 + Math.random() * 0.06;
+    const grad = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+    grad.addColorStop(0, 'rgba(8,4,20,' + a + ')');
+    grad.addColorStop(1, 'rgba(8,4,20,0)');
+    g.fillStyle = grad;
+    g.fillRect(cx - r, cy - r, r * 2, r * 2);
+  }
+
+  // 3) яркое ядро полосы (центральная часть) — плавный градиент
+  const coreGrad = g.createRadialGradient(
+    x1 + dx * 0.5, y1 + dy * 0.5, 0,
+    x1 + dx * 0.5, y1 + dy * 0.5, Math.max(W, H) * 0.6
+  );
+  coreGrad.addColorStop(0, 'rgba(200,180,255,0.10)');
+  coreGrad.addColorStop(0.4, 'rgba(150,120,230,0.05)');
+  coreGrad.addColorStop(1, 'rgba(100,80,200,0)');
+  g.fillStyle = coreGrad;
+  g.fillRect(0, 0, W, H);
+
+  // 4) звёздная пыль вдоль полосы (мелкие точки, без резких краёв)
+  const dustCount = Math.floor((W + H) * 1.8);
+  for (let i = 0; i < dustCount; i++){
+    const t = Math.random();
+    const offN = (Math.random() - 0.5) * 380;
+    const px = x1 + dx * t + nx * offN;
+    const py = y1 + dy * t + ny * offN;
+    const dist = Math.abs(offN) / 380; // 0 в центре, 1 на краю
+    const r = Math.random() * 1.2 + 0.2;
+    const a = (1 - dist * 0.85) * (0.25 + Math.random() * 0.45);
+    const col = Math.random() < 0.3 ? '200,180,255' : (Math.random() < 0.3 ? '160,200,255' : '255,255,255');
+    g.fillStyle = 'rgba(' + col + ',' + a + ')';
+    g.beginPath();
+    g.arc(px, py, r, 0, 6.28);
+    g.fill();
+  }
+
+  // 5) редкие яркие звёзды с ореолом
+  for (let i = 0; i < 80; i++){
+    const t = Math.random();
+    const offN = (Math.random() - 0.5) * 260;
+    const px = x1 + dx * t + nx * offN;
+    const py = y1 + dy * t + ny * offN;
+    const dist = Math.abs(offN) / 260;
+    const r = Math.random() * 1.4 + 0.7;
+    const a = (1 - dist * 0.7) * 0.9;
+    const grad = g.createRadialGradient(px, py, 0, px, py, r * 7);
+    grad.addColorStop(0, 'rgba(255,255,255,' + a + ')');
+    grad.addColorStop(0.3, 'rgba(190,150,255,' + (a * 0.4) + ')');
+    grad.addColorStop(1, 'rgba(120,80,255,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(px, py, r * 7, 0, 6.28);
+    g.fill();
+    g.fillStyle = 'rgba(255,255,255,' + a + ')';
+    g.beginPath();
+    g.arc(px, py, r, 0, 6.28);
+    g.fill();
+  }
+
+  return off;
+}
 
 function resize(){
   W = innerWidth; H = innerHeight;
   canvas.width = W; canvas.height = H;
   bg = [];
-  const count = Math.floor(W * H / 1800);
+  const count = Math.floor(W * H / 4200);
   for (let i = 0; i < count; i++){
     bg.push({
       x: Math.random() * W,
       y: Math.random() * H,
-      r: Math.random() * 1.4 + 0.2,
+      r: Math.random() * 1.1 + 0.2,
       p: Math.random() * 6.28,
       s: Math.random() * 1.8 + 0.3,
-      amp: 0.35 + Math.random() * 0.55,
-      hue: Math.random() < 0.2 ? 280 : (Math.random() < 0.15 ? 200 : 0)
+      amp: 0.35 + Math.random() * 0.5
     });
   }
+  milkyWay = buildMilkyWay();
   if (mode === 'idle'){ pts = []; edges = []; }
 }
 addEventListener('resize', resize);
 resize();
 
-// --- Созвездия ---
 const CANCER = [
-  {x:-0.55,y:-0.20},{x:-0.25,y:-0.45},{x:0.05,y:-0.10},
-  {x:0.35,y:-0.35},{x:0.55,y:0.05},{x:0.05,y:0.30},{x:-0.35,y:0.25}
+  {x:-0.45, y:-0.55},
+  {x:-0.15, y:-0.20},
+  {x: 0.05, y: 0.10},
+  {x: 0.65, y: 0.45},
+  {x: 0.05, y: 0.65}
 ];
-const CE = [[0,1],[1,2],[2,3],[3,4],[2,5],[5,6],[6,0]];
+const CE = [[0,1],[1,2],[2,3],[2,4]];
 
 const PISCES = [
-  {x:-0.70,y:0.20},{x:-0.45,y:-0.05},{x:-0.15,y:0.10},{x:0.10,y:-0.15},
-  {x:0.35,y:0.05},{x:0.60,y:-0.20},{x:0.75,y:0.15},
-  {x:0.20,y:0.35},{x:-0.20,y:0.40}
+  {x:-0.70, y:-0.55},
+  {x:-0.62, y:-0.30},
+  {x:-0.55, y:-0.05},
+  {x:-0.45, y: 0.25},
+  {x:-0.55, y: 0.55},
+  {x:-0.30, y: 0.50},
+  {x:-0.10, y: 0.35},
+  {x: 0.10, y: 0.20},
+  {x: 0.35, y: 0.05},
+  {x: 0.55, y:-0.10},
+  {x: 0.70, y:-0.25},
+  {x: 0.85, y:-0.10},
+  {x: 0.75, y: 0.10},
+  {x: 0.55, y: 0.00}
 ];
-const PE = [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,4],[2,7],[7,8],[8,0]];
+const PE = [
+  [0,1],[1,2],[2,3],[3,4],
+  [4,5],[5,6],[6,7],[7,8],[8,9],
+  [9,10],[10,11],[11,12],[12,13],[13,9]
+];
 
-const HEART_N = CANCER.length + PISCES.length; // 16
+const HEART_N = 450;
 const HEART = [];
 for (let i = 0; i < HEART_N; i++){
   const t = i / HEART_N * Math.PI * 2;
   HEART.push({
     x: 16 * Math.pow(Math.sin(t), 3) / 16,
-    y: -(13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t)) / 16
+    y: (13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t)) / 16
   });
 }
 
 function makeStar(p, small){
   return {
     x: p.x, y: p.y,
-    size: (small ? 0.9 : 1.7) + Math.random() * (small ? 0.6 : 1.5),
+    size: small ? 1.0 : 1.8,
     phase: Math.random() * 6.28,
     speed: 1.2 + Math.random() * 1.6,
     alpha: 1,
@@ -93,10 +240,9 @@ function makeStar(p, small){
   };
 }
 
-function scene(arr, e, ox, oy, sc){
-  const cx = W / 2, cy = H * 0.46, s = Math.min(W * 0.3, H * 0.3) * sc;
+function scene(arr, e, cx, cy, s){
   return {
-    pts: arr.map(p => makeStar({x: cx + p.x * s + ox, y: cy + p.y * s + oy}, false)),
+    pts: arr.map(p => makeStar({x: cx + p.x * s, y: cy + p.y * s}, false)),
     edges: e
   };
 }
@@ -104,12 +250,11 @@ function scene(arr, e, ox, oy, sc){
 function makeHeartScene(){
   const cx = W / 2, cy = H * 0.46, s = Math.min(W * 0.3, H * 0.3) * 1.05;
   return {
-    pts: HEART.map(p => makeStar({x: cx + p.x * s, y: cy + p.y * s}, false)),
+    pts: HEART.map(p => makeStar({x: cx + p.x * s, y: cy + p.y * s}, true)),
     edges: []
   };
 }
 
-// Надпись "I Love You" — плотные звёзды по маске, без случайных дыр
 function makeTextScene(){
   const off = document.createElement('canvas');
   const octx = off.getContext('2d');
@@ -128,7 +273,7 @@ function makeTextScene(){
 
   const data = octx.getImageData(0, 0, off.width, off.height).data;
   const candidates = [];
-  const step = 2;
+  const step = Math.max(1, Math.floor(fontSize / 160));
   for (let y = 0; y < off.height; y += step){
     for (let x = 0; x < off.width; x += step){
       if (data[(y * off.width + x) * 4] > 128){
@@ -137,20 +282,20 @@ function makeTextScene(){
     }
   }
 
-  // небольшая случайная выборка, но не «дырками»: берём с вероятностью 0.85
+  const TARGET = 450;
+  const target = Math.min(candidates.length, TARGET);
   const chosen = [];
-  for (const p of candidates){
-    if (Math.random() < 0.85) chosen.push(p);
+  if (candidates.length > 0){
+    for (let i = 0; i < target; i++){
+      const idx = Math.floor(i * candidates.length / target);
+      chosen.push(candidates[idx]);
+    }
   }
 
   const cy = H * 0.46;
   const top = cy - off.height / 2;
   return {
-    pts: chosen.map(p => {
-      const st = makeStar({x: p.x + (Math.random()-0.5)*0.8, y: top + p.y + (Math.random()-0.5)*0.8}, true);
-      st.alpha = 1;
-      return st;
-    }),
+    pts: chosen.map(p => makeStar({x: off.width - p.x, y: top + (off.height - p.y)}, true)),
     edges: []
   };
 }
@@ -166,16 +311,35 @@ function mergeScenes(a, b){
   return {pts: pts2, edges: e2};
 }
 
+function easeInOutCubic(t){
+  return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+}
+
 function lerpScene(a, b, k){
   const n = Math.max(a.pts.length, b.pts.length);
   const out = [];
+  const cx = W / 2, cy = H * 0.46;
+  const spin = (1 - Math.cos(Math.PI * k)) * 1.6;
+  const cosS = Math.cos(spin), sinS = Math.sin(spin);
+
   for (let i = 0; i < n; i++){
     const pa = a.pts[i % a.pts.length];
     const pb = b.pts[i % b.pts.length];
     const isNew = i >= a.pts.length;
+
+    let x = pa.x + (pb.x - pa.x) * k;
+    let y = pa.y + (pb.y - pa.y) * k;
+
+    const dx = x - cx, dy = y - cy;
+    x = cx + dx * cosS - dy * sinS;
+    y = cy + dx * sinS + dy * cosS;
+
+    const mid = Math.sin(Math.PI * k);
+    x = cx + (x - cx) * (1 - 0.18 * mid);
+    y = cy + (y - cy) * (1 - 0.18 * mid);
+
     out.push({
-      x: pa.x + (pb.x - pa.x) * k,
-      y: pa.y + (pb.y - pa.y) * k,
+      x, y,
       size: pa.size + (pb.size - pa.size) * k,
       phase: pa.phase + (pb.phase - pa.phase) * k,
       speed: pa.speed + (pb.speed - pa.speed) * k,
@@ -188,54 +352,98 @@ function lerpScene(a, b, k){
 
 function ease(t){ return t < 0.5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2) / 2; }
 
-function to(target, dur, keep){
+function to(target, dur, keep, spiral){
   trans = {
     from: { pts: pts.map(p => ({...p})), edges: edges },
     target: target,
     dur: dur,
     start: performance.now(),
-    keep: keep === undefined ? 0.75 : keep
+    keep: keep === undefined ? 0.75 : keep,
+    spiral: !!spiral
   };
   waves.push({
     x: W / 2, y: H * 0.46,
     max: Math.max(W, H) * 0.6,
-    start: performance.now(), dur: 900,
+    start: performance.now(), dur: 1400,
     color: '180,120,255'
   });
 }
 
 function drawStar(p, time){
-  const tw = 0.6 + 0.4 * Math.sin(time * p.speed + p.phase);
+  const tw = 0.65 + 0.35 * Math.sin(time * p.speed + p.phase);
   const a = (0.7 + 0.3 * tw) * (p.alpha === undefined ? 1 : p.alpha);
-  const halo = p.small ? 8 : 24;
-  const core = p.small ? 3.5 : 10;
-  const ray = p.small ? 2.2 : 5.5;
+  const sp = p.small ? SPRITE_SMALL : SPRITE_BIG;
+  const scale = p.small ? 1 : (p.size / 1.8);
+  const dw = sp.width * scale;
+  const dh = sp.height * scale;
+  ctx.globalAlpha = a;
+  ctx.drawImage(sp, p.x - dw/2, p.y - dh/2, dw, dh);
+  ctx.globalAlpha = 1;
+}
 
-  let g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, halo);
-  g.addColorStop(0, 'rgba(255,230,255,' + (0.35 * a) + ')');
-  g.addColorStop(0.25, 'rgba(200,120,255,' + (0.18 * a) + ')');
-  g.addColorStop(1, 'rgba(120,40,255,0)');
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(p.x, p.y, halo, 0, 6.28); ctx.fill();
+function spawnMeteor(){
+  const fromLeft = Math.random() < 0.5;
+  const startX = fromLeft ? -50 : W + 50;
+  const startY = Math.random() * H * 0.5;
+  const angle = fromLeft
+    ? (Math.PI * 0.35 + (Math.random() - 0.5) * 0.3)
+    : (Math.PI * 0.65 + (Math.random() - 0.5) * 0.3);
+  const speed = 320 + Math.random() * 260;
+  meteors.push({
+    x: startX, y: startY,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    life: 0,
+    maxLife: 1.8 + Math.random() * 1.2,
+    len: 120 + Math.random() * 160
+  });
+}
 
-  g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, core);
-  g.addColorStop(0, 'rgba(255,255,255,' + (0.85 * a) + ')');
-  g.addColorStop(1, 'rgba(200,120,255,0)');
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(p.x, p.y, core, 0, 6.28); ctx.fill();
+let meteorTimer = 0;
+function updateMeteors(dt){
+  meteorTimer -= dt;
+  if (meteorTimer <= 0){
+    spawnMeteor();
+    meteorTimer = 1.6 + Math.random() * 3.0;
+  }
+  for (const m of meteors){
+    m.x += m.vx * dt;
+    m.y += m.vy * dt;
+    m.life += dt;
+  }
+  meteors = meteors.filter(m => m.life < m.maxLife && m.y < H + 150 && m.x > -200 && m.x < W + 200);
+}
 
-  ctx.save();
-  ctx.strokeStyle = 'rgba(255,240,255,' + (0.55 * a) + ')';
-  ctx.lineWidth = p.small ? 0.5 : 0.9;
-  const len = p.size * ray;
-  ctx.beginPath();
-  ctx.moveTo(p.x - len, p.y); ctx.lineTo(p.x + len, p.y);
-  ctx.moveTo(p.x, p.y - len); ctx.lineTo(p.x, p.y + len);
-  ctx.stroke();
-  ctx.restore();
+function drawMeteors(){
+  for (const m of meteors){
+    const k = m.life / m.maxLife;
+    const alpha = Math.sin(Math.min(1, k * 1.2) * Math.PI);
+    const speed = Math.hypot(m.vx, m.vy);
+    const ux = m.vx / speed, uy = m.vy / speed;
+    const tailX = m.x - ux * m.len;
+    const tailY = m.y - uy * m.len;
 
-  ctx.fillStyle = 'rgba(255,255,255,' + a + ')';
-  ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 6.28); ctx.fill();
+    const g = ctx.createLinearGradient(m.x, m.y, tailX, tailY);
+    g.addColorStop(0, 'rgba(255,255,255,' + (0.9 * alpha) + ')');
+    g.addColorStop(0.25, 'rgba(200,180,255,' + (0.55 * alpha) + ')');
+    g.addColorStop(1, 'rgba(120,80,255,0)');
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(m.x, m.y);
+    ctx.lineTo(tailX, tailY);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.shadowColor = '#c8b4ff';
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = 'rgba(255,255,255,' + alpha + ')';
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 2.2, 0, 6.28);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 btn.addEventListener('click', function(){
@@ -245,30 +453,41 @@ btn.addEventListener('click', function(){
   btn.classList.add('moved');
 
   try {
-    const sc = Math.min(W * 0.3, H * 0.3);
-    const SC_CANCER = scene(CANCER, CE, -sc * 0.9, -sc * 0.15, 1);
-    const SC_PISCES = scene(PISCES, PE,  sc * 0.9,  sc * 0.15, 1);
-    const SC_MERGE  = mergeScenes(SC_CANCER, SC_PISCES);
+    const cxP = W * 0.17, cyP = H * 0.50;
+    const cxC = W * 0.83, cyC = H * 0.50;
+    const sP = Math.min(W * 0.22, H * 0.28);
+    const sC = Math.min(W * 0.22, H * 0.28);
+
+    const SC_PISCES = scene(PISCES, PE, cxP, cyP, sP);
+    const SC_CANCER = scene(CANCER, CE, cxC, cyC, sC);
+    const SC_MERGE  = mergeScenes(SC_PISCES, SC_CANCER);
     const SC_HEART  = makeHeartScene();
     const SC_TEXT   = makeTextScene();
 
-    pts = SC_CANCER.pts.map(p => ({...p}));
-    edges = SC_CANCER.edges;
-    mode = 'cancer';
-    console.log('start, pts:', pts.length, 'text pts:', SC_TEXT.pts.length);
+    pts = SC_MERGE.pts.map(p => ({...p}));
+    edges = SC_MERGE.edges;
+    mode = 'merge';
+    waves.push({ x: W/2, y: H*0.46, max: Math.max(W,H)*0.7, start: performance.now(), dur: 1600, color: '180,120,255' });
 
-    setTimeout(function(){ console.log('-> pisces'); mode = 'pisces'; to(SC_PISCES, 1500); }, 1500);
-    setTimeout(function(){ console.log('-> merge');  mode = 'merge';  to(SC_MERGE, 1400, 0.999); }, 3000);
-    setTimeout(function(){ console.log('-> heart');  mode = 'heart';  to(SC_HEART, 1800, 0.4); }, 4400);
-    setTimeout(function(){ console.log('-> final');  mode = 'final';  to(SC_TEXT, 1800, 0.99); }, 6500);
     setTimeout(function(){
-      console.log('done');
+      mode = 'heart';
+      to(SC_HEART, 4400, 0.35, true);
+      waves.push({ x: W/2, y: H*0.46, max: Math.max(W,H)*0.7, start: performance.now()+2200, dur: 1800, color: '255,120,200' });
+    }, 3500);
+
+    setTimeout(function(){
+      mode = 'final';
+      to(SC_TEXT, 3600, 0.99, false);
+    }, 11400);
+
+    setTimeout(function(){
       pts = SC_TEXT.pts.map(p => ({...p, alpha: 1}));
       edges = [];
       btn.disabled = false;
-      btn.textContent = 'Ещё раз';
+      btn.textContent = 'ЕЩЁ РАЗ';
       running = false;
-    }, 8300);
+    }, 15000);
+
   } catch(err){
     console.error('click error:', err);
     running = false;
@@ -276,32 +495,39 @@ btn.addEventListener('click', function(){
   }
 });
 
+let lastTime = performance.now();
 function frame(now){
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
   const t = now / 1000;
+
+  updateMeteors(dt);
+
   ctx.clearRect(0, 0, W, H);
 
-  const breath = 0.5 + 0.5 * Math.sin(t * 0.8);
-  const vg = ctx.createRadialGradient(W/2, H*0.46, 0, W/2, H*0.46, Math.max(W,H)*0.75);
-  vg.addColorStop(0, 'rgba(70,30,130,' + (0.10 + 0.08 * breath) + ')');
-  vg.addColorStop(0.5, 'rgba(20,8,40,0.08)');
-  vg.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = vg;
+  ctx.fillStyle = 'rgba(20,8,40,0.35)';
   ctx.fillRect(0, 0, W, H);
+
+  // Млечный Путь — градиентный, без чётких границ
+  if (milkyWay){
+    const breath = 0.82 + 0.10 * Math.sin(t * 0.5);
+    ctx.globalAlpha = breath;
+    ctx.drawImage(milkyWay, 0, 0);
+    ctx.globalAlpha = 1;
+  }
 
   for (const s of bg){
     const tw = 0.6 + 0.4 * Math.sin(t * s.s + s.p);
     const a = 0.18 + s.amp * tw;
-    const col = s.hue === 280 ? '220,160,255' : (s.hue === 200 ? '160,210,255' : '255,255,255');
-    ctx.fillStyle = 'rgba(' + col + ',' + a + ')';
+    ctx.fillStyle = 'rgba(255,255,255,' + a + ')';
     ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.28); ctx.fill();
-    if (s.r > 1.0){
-      ctx.fillStyle = 'rgba(' + col + ',' + (a * 0.18) + ')';
-      ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 5, 0, 6.28); ctx.fill();
-    }
   }
+
+  drawMeteors();
 
   waves = waves.filter(function(w){
     const life = now - w.start;
+    if (life < 0) return true;
     if (life > w.dur) return false;
     const k = life / w.dur;
     const r = w.max * ease(k);
@@ -309,7 +535,7 @@ function frame(now){
     ctx.strokeStyle = 'rgba(' + w.color + ',' + ((1 - k) * 0.45) + ')';
     ctx.lineWidth = 2;
     ctx.shadowColor = 'rgba(' + w.color + ',' + ((1 - k) * 0.9) + ')';
-    ctx.shadowBlur = 20;
+    ctx.shadowBlur = 16;
     ctx.beginPath(); ctx.arc(w.x, w.y, r, 0, 6.28); ctx.stroke();
     ctx.restore();
     return true;
@@ -317,7 +543,8 @@ function frame(now){
 
   if (trans){
     const k = Math.min(1, (now - trans.start) / trans.dur);
-    const r = lerpScene(trans.from, trans.target, ease(k));
+    const e = easeInOutCubic(k);
+    const r = trans.spiral ? lerpScene(trans.from, trans.target, e) : lerpScene(trans.from, trans.target, ease(k));
     pts = r.pts;
     edges = k < trans.keep ? trans.from.edges : trans.target.edges;
     if (k >= 1) trans = null;
@@ -327,7 +554,7 @@ function frame(now){
     ctx.save();
     ctx.strokeStyle = 'rgba(180,140,255,0.35)';
     ctx.shadowColor = '#8a4dff';
-    ctx.shadowBlur = 12;
+    ctx.shadowBlur = 10;
     ctx.beginPath();
     for (const e of edges){
       const a = pts[e[0]], b = pts[e[1]];
@@ -343,7 +570,7 @@ function frame(now){
     ctx.save();
     ctx.strokeStyle = 'rgba(255,120,200,0.4)';
     ctx.shadowColor = '#ff4fa3';
-    ctx.shadowBlur = 14;
+    ctx.shadowBlur = 12;
     ctx.beginPath();
     for (let i = 0; i < pts.length; i++){
       const a = pts[i], b = pts[(i + 1) % pts.length];
@@ -354,15 +581,16 @@ function frame(now){
     ctx.restore();
   }
 
-  for (const p of pts) drawStar(p, t);
-
-  if (mode === 'final' && pts.length){
-    const pulse = 0.5 + 0.5 * Math.sin(t * 2.2);
+  if (mode === 'heart'){
+    const pulse = 1 + 0.03 * Math.sin(t * 3.2);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = 'rgba(180,90,255,' + (0.05 + 0.06 * pulse) + ')';
-    ctx.fillRect(0, 0, W, H);
+    ctx.translate(W/2, H*0.46);
+    ctx.scale(pulse, pulse);
+    ctx.translate(-W/2, -H*0.46);
+    for (const p of pts) drawStar(p, t);
     ctx.restore();
+  } else {
+    for (const p of pts) drawStar(p, t);
   }
 
   requestAnimationFrame(frame);
